@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>社區管理費收支報告</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --income: #16a34a;
+      --expense: #dc2626;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --header-income: #dcfce7;
+      --header-expense: #fee2e2;
+      --highlight: #fef08a;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1.25rem 1.5rem;
+      text-align: center;
+      position: relative;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: 0.05em; }
+    header p { font-size: 0.85rem; margin-top: 0.25rem; opacity: 0.85; }
+    .header-back {
+      position: absolute;
+      left: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      border-radius: 6px;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .header-back:hover { background: rgba(255,255,255,0.35); }
+
+    main { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+
+    /* ── View toggling ── */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* ── Landing page ── */
+    .landing {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 60vh;
+      gap: 1.5rem;
+    }
+    .landing h2 { font-size: 1.15rem; color: var(--muted); font-weight: 400; }
+    .landing-buttons {
+      display: flex;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .landing-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 2rem 2.5rem;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+      font-size: 1rem;
+      color: var(--text);
+      min-width: 160px;
+    }
+    .landing-btn:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 16px rgba(37,99,235,0.12);
+      transform: translateY(-2px);
+    }
+    .landing-btn .btn-icon { font-size: 2.5rem; }
+    .landing-btn .btn-label { font-size: 1.1rem; font-weight: 700; }
+    .landing-btn .btn-sub { font-size: 0.78rem; color: var(--muted); }
+
+    /* ── Report view ── */
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .nav-bar button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.45rem 1rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .nav-bar button:hover:not(:disabled) { background: var(--primary-dark); }
+    .nav-bar button:disabled { background: #94a3b8; cursor: default; }
+    .nav-bar select {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.95rem;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .card .label { font-size: 0.78rem; color: var(--muted); margin-bottom: 0.35rem; }
+    .card .value { font-size: 1.35rem; font-weight: 700; }
+    .card.balance-prev .value { color: var(--muted); }
+    .card.income .value { color: var(--income); }
+    .card.expense .value { color: var(--expense); }
+    .card.balance-curr .value { color: var(--primary); }
+    .card .sub { font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; }
+
+    section { margin-bottom: 1.25rem; }
+    section h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 6px 6px 0 0;
+      border: 1px solid var(--border);
+      border-bottom: none;
+    }
+    section.income-section h2 { background: var(--header-income); color: var(--income); }
+    section.expense-section h2 { background: var(--header-expense); color: var(--expense); }
+    section.search-results-section h2 { background: #eff6ff; color: var(--primary); }
+    section.chart-table-section h2 { background: #f5f3ff; color: #6d28d9; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0 0 8px 8px;
+      overflow: hidden;
+      font-size: 0.88rem;
+    }
+    th {
+      text-align: left;
+      padding: 0.55rem 0.75rem;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    td {
+      padding: 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+
+    .col-code { width: 80px; color: var(--muted); font-size: 0.78rem; }
+    .col-amount { width: 130px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .col-note { color: var(--muted); font-size: 0.82rem; }
+    .col-month { width: 130px; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+
+    .amount-income { color: var(--income); }
+    .amount-expense { color: var(--expense); }
+    .amount-zero { color: #cbd5e1; }
+
+    .total-row td {
+      font-weight: 700;
+      background: #f8fafc;
+      border-top: 2px solid var(--border);
+    }
+    .total-row td.amount-income { color: var(--income); }
+    .total-row td.amount-expense { color: var(--expense); }
+
+    .formula {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+    }
+    .formula span { font-weight: 700; }
+    .formula .income-val { color: var(--income); }
+    .formula .expense-val { color: var(--expense); }
+    .formula .balance-val { color: var(--primary); }
+
+    .loading {
+      text-align: center;
+      padding: 3rem;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    /* ── Search view ── */
+    .search-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .search-box label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+    .tag-input-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      background: #fff;
+      cursor: text;
+      min-height: 2.6rem;
+      transition: border-color 0.15s;
+    }
+    .tag-input-wrap:focus-within { border-color: var(--primary); }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: #dbeafe;
+      color: #1e40af;
+      border-radius: 999px;
+      padding: 0.15rem 0.6rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag-chip button {
+      background: none;
+      border: none;
+      color: #3b82f6;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0;
+      display: flex;
+      align-items: center;
+    }
+    .tag-chip button:hover { color: var(--expense); }
+    .tag-input {
+      border: none;
+      outline: none;
+      font-size: 0.95rem;
+      flex: 1;
+      min-width: 120px;
+      background: transparent;
+      color: var(--text);
+    }
+    .search-hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.5rem; }
+    .search-actions { display: flex; gap: 0.75rem; margin-top: 1rem; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.5rem 1.4rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.5rem 1rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-secondary:hover { background: #f1f5f9; }
+
+    .search-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.75rem; }
+    .search-meta strong { color: var(--text); }
+
+    mark {
+      background: var(--highlight);
+      color: inherit;
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+
+    .no-results {
+      text-align: center;
+      padding: 2.5rem;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0 0 8px 8px;
+    }
+
+    /* ── Chart view ── */
+    .filter-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .filter-panel h3 {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .filter-row {
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.1rem;
+    }
+    .filter-group { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; min-width: 180px; }
+    .filter-group > label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+    .filter-group select,
+    .filter-group input[type="text"] {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+      width: 100%;
+      transition: border-color 0.15s;
+    }
+    .filter-group select:focus,
+    .filter-group input[type="text"]:focus { outline: none; border-color: var(--primary); }
+
+    .range-row { display: flex; align-items: center; gap: 0.5rem; }
+    .range-row select { flex: 1; }
+    .range-row span { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+
+    /* Account checkboxes */
+    .account-selector-wrap {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .account-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: default;
+    }
+    .account-group-header.income-hdr { background: var(--header-income); color: var(--income); }
+    .account-group-header.expense-hdr { background: var(--header-expense); color: var(--expense); }
+    .account-group-header button {
+      background: none;
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      color: inherit;
+      font-size: 0.72rem;
+      padding: 0.1rem 0.45rem;
+      cursor: pointer;
+      opacity: 0.75;
+    }
+    .account-group-header button:hover { opacity: 1; }
+    .account-checkboxes {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 0;
+    }
+    .account-checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.83rem;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .account-checkbox-item:last-child { border-bottom: none; }
+    .account-checkbox-item:hover { background: #f8fafc; }
+    .account-checkbox-item input[type="checkbox"] { cursor: pointer; accent-color: var(--primary); }
+    .account-checkbox-item .acc-code { color: var(--muted); font-size: 0.75rem; min-width: 40px; }
+
+    /* Chart canvas */
+    .chart-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      position: relative;
+    }
+    .chart-wrap canvas { max-height: 420px; }
+
+    /* Chart data table: right-align numeric columns */
+    .chart-data-table th.num,
+    .chart-data-table td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-data-table td.null-cell { color: #cbd5e1; text-align: right; }
+    .chart-data-table .sum-row td { font-weight: 700; background: #f8fafc; border-top: 2px solid var(--border); }
+
+    @media (max-width: 600px) {
+      .col-note { display: none; }
+      th.col-note { display: none; }
+      .landing-buttons { gap: 1rem; }
+      .landing-btn { padding: 1.5rem 1.75rem; min-width: 130px; }
+      .filter-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <button class="header-back" id="btn-back" style="display:none">&#8592; 首頁</button>
+  <h1>社區管理費收支報告</h1>
+  <p>Community Expense Report</p>
+</header>
+
+<main>
+  <div id="view-loading" class="view active">
+    <div class="loading">載入資料中…</div>
+  </div>
+
+  <!-- Landing -->
+  <div id="view-home" class="view">
+    <div class="landing">
+      <h2>請選擇功能</h2>
+      <div class="landing-buttons">
+        <button class="landing-btn" id="goto-report">
+          <span class="btn-icon">📋</span>
+          <span class="btn-label">月報瀏覽</span>
+          <span class="btn-sub">按月查看收支明細</span>
+        </button>
+        <button class="landing-btn" id="goto-search">
+          <span class="btn-icon">🔍</span>
+          <span class="btn-label">搜尋</span>
+          <span class="btn-sub">依備註關鍵字查詢</span>
+        </button>
+        <button class="landing-btn" id="goto-chart">
+          <span class="btn-icon">📈</span>
+          <span class="btn-label">趨勢圖表</span>
+          <span class="btn-sub">依科目查看歷史趨勢</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report -->
+  <div id="view-report" class="view">
+    <div id="report-content"></div>
+  </div>
+
+  <!-- Search -->
+  <div id="view-search" class="view">
+    <div class="search-box">
+      <label>輸入關鍵字後按 Enter 新增搜尋標籤，可加入多個關鍵字（符合任一即列出）</label>
+      <div class="tag-input-wrap" id="tag-wrap">
+        <input class="tag-input" id="tag-input" type="text" placeholder="輸入關鍵字，按 Enter 新增…" />
+      </div>
+      <div class="search-hint">支援搜尋備註及科目名稱。多個標籤時，結果包含任一關鍵字即符合。</div>
+      <div class="search-actions">
+        <button class="btn-primary" id="btn-search">搜尋</button>
+        <button class="btn-secondary" id="btn-clear-tags">清除</button>
+      </div>
+    </div>
+    <div id="search-results"></div>
+  </div>
+
+  <!-- Chart -->
+  <div id="view-chart" class="view">
+    <div class="filter-panel">
+      <h3>篩選條件</h3>
+
+      <div class="filter-row">
+        <div class="filter-group">
+          <label>時間範圍</label>
+          <div class="range-row">
+            <select id="chart-start"></select>
+            <span>至</span>
+            <select id="chart-end"></select>
+          </div>
+        </div>
+        <div class="filter-group">
+          <label>備註篩選（選填，空白顯示全部）</label>
+          <input type="text" id="chart-note" placeholder="輸入關鍵字篩選備註…" />
+        </div>
+      </div>
+
+      <div class="filter-group" style="margin-bottom:1rem">
+        <label>選擇科目（可多選）</label>
+        <div class="account-selector-wrap" id="account-selector"></div>
+      </div>
+
+      <div class="search-actions">
+        <button class="btn-primary" id="btn-show-chart">顯示圖表</button>
+        <button class="btn-secondary" id="btn-reset-chart">重設</button>
+      </div>
+    </div>
+
+    <div class="chart-wrap" id="chart-wrap" style="display:none">
+      <canvas id="trend-chart"></canvas>
+    </div>
+
+    <div id="chart-table-area"></div>
+  </div>
+</main>
+
+<script>
+const ACCOUNT_NAMES = {};
+let DB = null;
+let months = [];
+let currentIdx = 0;
+let searchTags = [];
+let chartInstance = null;
+
+const CHART_COLORS = [
+  '#2563eb','#dc2626','#16a34a','#d97706','#7c3aed',
+  '#0891b2','#be185d','#ea580c','#0d9488','#4f46e5',
+  '#b45309','#15803d','#b91c1c','#1d4ed8','#6d28d9',
+  '#0369a1','#166534','#9f1239','#92400e','#1e3a8a',
+];
+
+// ── Utilities ──────────────────────────────────────────────
+
+function fmt(n) {
+  if (n === null || n === undefined) return '—';
+  if (n === 0) return '0';
+  return Math.round(n).toLocaleString('zh-TW');
+}
+
+function monthLabel(key) {
+  const y = parseInt(key.slice(0, -2), 10);
+  const m = parseInt(key.slice(-2), 10);
+  return `民國${y}年${m}月`;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlight(text, tags) {
+  if (!text) return '';
+  let result = escapeHtml(text);
+  tags.forEach(tag => {
+    const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    result = result.replace(new RegExp(escaped, 'gi'), m => `<mark>${m}</mark>`);
+  });
+  return result;
+}
+
+// ── View routing ───────────────────────────────────────────
+
+function showView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.getElementById('btn-back').style.display = id === 'view-home' ? 'none' : '';
+}
+
+document.getElementById('btn-back').addEventListener('click', () => showView('view-home'));
+document.getElementById('goto-report').addEventListener('click', () => { showView('view-report'); renderReport(); });
+document.getElementById('goto-search').addEventListener('click', () => showView('view-search'));
+document.getElementById('goto-chart').addEventListener('click', () => { showView('view-chart'); });
+
+// ── Report view ────────────────────────────────────────────
+
+function renderReport() {
+  const key = months[currentIdx];
+  const report = DB.month_reports[key];
+  const incomeEntries = report.entries.filter(e => e[0] >= 40000 && e[0] < 50000);
+  const expenseEntries = report.entries.filter(e => e[0] >= 50000);
+  const totalIncome = incomeEntries.reduce((s, e) => s + e[1], 0);
+  const totalExpense = expenseEntries.reduce((s, e) => s + e[1], 0);
+  const prevBal = report.last_month;
+  const currBal = report.curr_month;
+
+  document.getElementById('report-content').innerHTML = `
+    <div class="nav-bar">
+      <button id="btn-prev" ${currentIdx === 0 ? 'disabled' : ''}>&#8592; 上月</button>
+      <select id="month-select">
+        ${months.map((k,i) => `<option value="${i}" ${i===currentIdx?'selected':''}>${monthLabel(k)}</option>`).join('')}
+      </select>
+      <button id="btn-next" ${currentIdx === months.length-1 ? 'disabled' : ''}>下月 &#8594;</button>
+    </div>
+    <div class="cards">
+      <div class="card balance-prev"><div class="label">上月結餘</div><div class="value">$${fmt(prevBal)}</div><div class="sub">上期期末餘額</div></div>
+      <div class="card income"><div class="label">本月收入</div><div class="value">$${fmt(totalIncome)}</div><div class="sub">各項收入合計</div></div>
+      <div class="card expense"><div class="label">本月支出</div><div class="value">$${fmt(totalExpense)}</div><div class="sub">各項支出合計</div></div>
+      <div class="card balance-curr"><div class="label">本月結餘</div><div class="value">$${fmt(currBal)}</div><div class="sub">本期期末餘額</div></div>
+    </div>
+    <div class="formula">
+      上月結餘 <span>$${fmt(prevBal)}</span>
+      + 收入 <span class="income-val">$${fmt(totalIncome)}</span>
+      − 支出 <span class="expense-val">$${fmt(totalExpense)}</span>
+      = 本月結餘 <span class="balance-val">$${fmt(currBal)}</span>
+    </div>
+    <section class="income-section">
+      <h2>收入明細</h2>
+      <table>
+        <thead><tr><th class="col-code">科目代號</th><th>科目名稱</th><th class="col-amount">金額（元）</th><th class="col-note">備註</th></tr></thead>
+        <tbody>${incomeEntries.map(e=>`<tr>
+          <td class="col-code">${e[0]}</td>
+          <td>${escapeHtml(ACCOUNT_NAMES[e[0]]||String(e[0]))}</td>
+          <td class="col-amount ${e[1]===0?'amount-zero':'amount-income'}">$${fmt(e[1])}</td>
+          <td class="col-note">${escapeHtml(e[2]||'')}</td>
+        </tr>`).join('')}</tbody>
+        <tfoot><tr class="total-row"><td colspan="2">合計</td><td class="col-amount amount-income">$${fmt(totalIncome)}</td><td></td></tr></tfoot>
+      </table>
+    </section>
+    <section class="expense-section">
+      <h2>支出明細</h2>
+      <table>
+        <thead><tr><th class="col-code">科目代號</th><th>科目名稱</th><th class="col-amount">金額（元）</th><th class="col-note">備註</th></tr></thead>
+        <tbody>${expenseEntries.map(e=>`<tr>
+          <td class="col-code">${e[0]}</td>
+          <td>${escapeHtml(ACCOUNT_NAMES[e[0]]||String(e[0]))}</td>
+          <td class="col-amount ${e[1]===0?'amount-zero':'amount-expense'}">$${fmt(e[1])}</td>
+          <td class="col-note">${escapeHtml(e[2]||'')}</td>
+        </tr>`).join('')}</tbody>
+        <tfoot><tr class="total-row"><td colspan="2">合計</td><td class="col-amount amount-expense">$${fmt(totalExpense)}</td><td></td></tr></tfoot>
+      </table>
+    </section>
+  `;
+  document.getElementById('btn-prev').addEventListener('click', () => { if(currentIdx>0){currentIdx--;renderReport();} });
+  document.getElementById('btn-next').addEventListener('click', () => { if(currentIdx<months.length-1){currentIdx++;renderReport();} });
+  document.getElementById('month-select').addEventListener('change', e => { currentIdx=parseInt(e.target.value,10); renderReport(); });
+}
+
+// ── Search view ────────────────────────────────────────────
+
+function renderTags() {
+  const wrap = document.getElementById('tag-wrap');
+  wrap.querySelectorAll('.tag-chip').forEach(c => c.remove());
+  const input = document.getElementById('tag-input');
+  searchTags.forEach((tag, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    chip.innerHTML = `${escapeHtml(tag)}<button title="移除">×</button>`;
+    chip.querySelector('button').addEventListener('click', () => { searchTags.splice(i,1); renderTags(); });
+    wrap.insertBefore(chip, input);
+  });
+}
+
+document.getElementById('tag-input').addEventListener('keydown', e => {
+  const input = e.target;
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (val && !searchTags.includes(val)) { searchTags.push(val); renderTags(); }
+    input.value = '';
+    setTimeout(runSearch, 0);
+  } else if (e.key === 'Backspace' && input.value === '' && searchTags.length) {
+    searchTags.pop(); renderTags();
+  }
+});
+document.getElementById('tag-wrap').addEventListener('click', () => document.getElementById('tag-input').focus());
+document.getElementById('btn-clear-tags').addEventListener('click', () => {
+  searchTags = [];
+  document.getElementById('tag-input').value = '';
+  renderTags();
+  document.getElementById('search-results').innerHTML = '';
+});
+document.getElementById('btn-search').addEventListener('click', runSearch);
+
+function runSearch() {
+  const input = document.getElementById('tag-input');
+  const pending = input.value.trim();
+  if (pending && !searchTags.includes(pending)) { searchTags.push(pending); input.value=''; renderTags(); }
+
+  const tags = searchTags;
+  const resultsEl = document.getElementById('search-results');
+  if (tags.length === 0) { resultsEl.innerHTML = '<div class="loading">請先輸入至少一個關鍵字。</div>'; return; }
+
+  const results = [];
+  for (const key of months) {
+    for (const entry of DB.month_reports[key].entries) {
+      const note = entry[2] || '';
+      const accountName = ACCOUNT_NAMES[entry[0]] || '';
+      const haystack = (note + ' ' + accountName).toLowerCase();
+      if (tags.some(tag => haystack.includes(tag.toLowerCase()))) {
+        results.push({ key, entry, note, accountName });
+      }
+    }
+  }
+
+  if (results.length === 0) {
+    resultsEl.innerHTML = `<section class="search-results-section"><h2>搜尋結果</h2><div class="no-results">找不到符合「${tags.map(escapeHtml).join('、')}」的項目。</div></section>`;
+    return;
+  }
+
+  const totalAmount = results.reduce((s,r) => s + r.entry[1], 0);
+  resultsEl.innerHTML = `
+    <div class="search-meta">共找到 <strong>${results.length}</strong> 筆結果，金額合計 <strong>$${fmt(totalAmount)}</strong></div>
+    <section class="search-results-section">
+      <h2>搜尋結果 — 關鍵字：${tags.map(t=>`<span style="display:inline-block;background:#dbeafe;color:#1e40af;border-radius:999px;padding:0 0.5rem;font-size:0.82rem;font-weight:600;margin-left:0.25rem">${escapeHtml(t)}</span>`).join('')}</h2>
+      <table>
+        <thead><tr><th class="col-month">月份</th><th class="col-code">科目代號</th><th>科目名稱</th><th class="col-amount">金額（元）</th><th class="col-note">備註</th></tr></thead>
+        <tbody>${results.map(({key,entry,note,accountName}) => {
+          const isIncome = entry[0]>=40000 && entry[0]<50000;
+          const amtClass = entry[1]===0?'amount-zero':(isIncome?'amount-income':'amount-expense');
+          return `<tr>
+            <td class="col-month">${monthLabel(key)}</td>
+            <td class="col-code">${entry[0]}</td>
+            <td>${highlight(accountName,tags)}</td>
+            <td class="col-amount ${amtClass}">$${fmt(entry[1])}</td>
+            <td class="col-note">${highlight(note,tags)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+    </section>`;
+}
+
+// ── Chart view ─────────────────────────────────────────────
+
+function buildAccountSelector() {
+  const allCodes = Object.keys(ACCOUNT_NAMES).map(Number).sort((a,b)=>a-b);
+  const incomeCodes  = allCodes.filter(c => c >= 40000 && c < 50000);
+  const expenseCodes = allCodes.filter(c => c >= 50000);
+
+  function groupHtml(codes, label, cls, selectAllId) {
+    const items = codes.map(code => `
+      <label class="account-checkbox-item">
+        <input type="checkbox" class="acc-cb" value="${code}" />
+        <span class="acc-code">${code}</span>
+        <span>${escapeHtml(ACCOUNT_NAMES[code])}</span>
+      </label>`).join('');
+    return `
+      <div class="account-group-header ${cls}">
+        <span>${label}</span>
+        <span>
+          <button onclick="selectAccountGroup('${cls}', true)">全選</button>
+          <button onclick="selectAccountGroup('${cls}', false)" style="margin-left:4px">清除</button>
+        </span>
+      </div>
+      <div class="account-checkboxes ${cls}-items">${items}</div>`;
+  }
+
+  document.getElementById('account-selector').innerHTML =
+    groupHtml(incomeCodes,  '收入科目', 'income-hdr',  'sel-income') +
+    groupHtml(expenseCodes, '支出科目', 'expense-hdr', 'sel-expense');
+}
+
+window.selectAccountGroup = function(cls, checked) {
+  document.querySelectorAll(`.${cls}-items .acc-cb`).forEach(cb => cb.checked = checked);
+};
+
+function buildMonthDropdowns() {
+  const opts = months.map((k,i) => `<option value="${i}">${monthLabel(k)}</option>`).join('');
+  const startEl = document.getElementById('chart-start');
+  const endEl   = document.getElementById('chart-end');
+  startEl.innerHTML = opts;
+  endEl.innerHTML   = opts;
+  // Default: last 24 months (or all if fewer)
+  startEl.value = Math.max(0, months.length - 24);
+  endEl.value   = months.length - 1;
+}
+
+document.getElementById('btn-show-chart').addEventListener('click', showChart);
+document.getElementById('btn-reset-chart').addEventListener('click', () => {
+  buildMonthDropdowns();
+  document.getElementById('chart-note').value = '';
+  document.querySelectorAll('.acc-cb').forEach(cb => cb.checked = false);
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+  document.getElementById('chart-wrap').style.display = 'none';
+  document.getElementById('chart-table-area').innerHTML = '';
+});
+
+function showChart() {
+  const startIdx   = parseInt(document.getElementById('chart-start').value, 10);
+  const endIdx     = parseInt(document.getElementById('chart-end').value, 10);
+  const noteFilter = document.getElementById('chart-note').value.trim().toLowerCase();
+
+  if (startIdx > endIdx) {
+    alert('起始月份不能晚於結束月份。'); return;
+  }
+
+  const selectedCodes = [...document.querySelectorAll('.acc-cb:checked')].map(cb => parseInt(cb.value, 10));
+  if (selectedCodes.length === 0) {
+    alert('請至少選擇一個科目。'); return;
+  }
+
+  const rangeMonths = months.slice(startIdx, endIdx + 1);
+  const labels = rangeMonths.map(monthLabel);
+
+  // Build datasets
+  const datasets = selectedCodes.map((code, i) => {
+    const isIncome = code >= 40000 && code < 50000;
+    const color = CHART_COLORS[i % CHART_COLORS.length];
+    const data = rangeMonths.map(key => {
+      const entry = DB.month_reports[key].entries.find(e => e[0] === code);
+      if (!entry) return null;
+      if (noteFilter) {
+        // Note filter: show value only when note matches; else null (gap)
+        return (entry[2] || '').toLowerCase().includes(noteFilter) ? entry[1] : null;
+      }
+      return entry[1];
+    });
+    return {
+      label: `${ACCOUNT_NAMES[code]} (${code})`,
+      data,
+      borderColor: color,
+      backgroundColor: color + '22',
+      pointBackgroundColor: color,
+      tension: 0.3,
+      spanGaps: true,
+      fill: selectedCodes.length === 1,
+    };
+  });
+
+  // Render chart
+  document.getElementById('chart-wrap').style.display = '';
+  if (chartInstance) chartInstance.destroy();
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { font: { family: 'Microsoft JhengHei, PingFang TC, sans-serif' } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.raw;
+              return v === null ? `${ctx.dataset.label}: —` : `${ctx.dataset.label}: $${Math.round(v).toLocaleString('zh-TW')}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { maxRotation: 45, font: { size: 11 } } },
+        y: {
+          ticks: { callback: v => '$' + v.toLocaleString('zh-TW') },
+          beginAtZero: true,
+        }
+      }
+    }
+  });
+
+  // Render data table
+  renderChartTable(rangeMonths, selectedCodes, noteFilter);
+}
+
+function renderChartTable(rangeMonths, codes, noteFilter) {
+  const colTotals = new Array(codes.length).fill(0);
+
+  const rows = rangeMonths.map(key => {
+    const cells = codes.map((code, i) => {
+      const entry = DB.month_reports[key].entries.find(e => e[0] === code);
+      if (!entry) return { val: null, note: '' };
+      if (noteFilter && !(entry[2]||'').toLowerCase().includes(noteFilter)) return { val: null, note: entry[2]||'' };
+      colTotals[i] += entry[1];
+      return { val: entry[1], note: entry[2]||'' };
+    });
+    return { key, cells };
+  });
+
+  const noteFilterActive = noteFilter !== '';
+
+  document.getElementById('chart-table-area').innerHTML = `
+    <section class="chart-table-section">
+      <h2>資料明細</h2>
+      <div style="overflow-x:auto">
+      <table class="chart-data-table">
+        <thead>
+          <tr>
+            <th class="col-month">月份</th>
+            ${codes.map(c => `<th class="num">${ACCOUNT_NAMES[c]}<br><span style="font-weight:400;font-size:0.75rem;color:var(--muted)">${c}</span></th>`).join('')}
+            ${noteFilterActive ? '<th class="col-note">備註</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(({key, cells}) => `<tr>
+            <td class="col-month">${monthLabel(key)}</td>
+            ${cells.map(c => c.val === null
+              ? `<td class="null-cell">—</td>`
+              : `<td class="num ${c.val===0?'amount-zero':''}" >$${fmt(c.val)}</td>`
+            ).join('')}
+            ${noteFilterActive ? `<td class="col-note">${escapeHtml(cells.find(c=>c.note)?.note||'')}</td>` : ''}
+          </tr>`).join('')}
+        </tbody>
+        <tfoot>
+          <tr class="sum-row">
+            <td>合計</td>
+            ${colTotals.map(t => `<td class="num">$${fmt(t)}</td>`).join('')}
+            ${noteFilterActive ? '<td></td>' : ''}
+          </tr>
+        </tfoot>
+      </table>
+      </div>
+    </section>`;
+}
+
+// ── Init ───────────────────────────────────────────────────
+
+async function init() {
+  try {
+    const res = await fetch('database.json');
+    DB = await res.json();
+    for (const [k, v] of Object.entries(DB.accounts)) {
+      ACCOUNT_NAMES[parseInt(k)] = v;
+    }
+    months = Object.keys(DB.month_reports).sort();
+    currentIdx = months.length - 1;
+    buildAccountSelector();
+    buildMonthDropdowns();
+    showView('view-home');
+  } catch (err) {
+    document.getElementById('view-loading').innerHTML =
+      `<div class="loading">資料載入失敗：${err.message}</div>`;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
